@@ -1,0 +1,67 @@
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // USERS COLLECTION: Role documents are read-only for clients.
+    // The Cloud Function is the only service that can write to this collection.
+    match /users/{userId} {
+      // Allow a user to read their own role document.
+      allow read: if request.auth != null && request.auth.uid == userId;
+      
+      // DENY all client-side writes (create, update, delete).
+      // This enforces that roles can only be created by a server-side process.
+      allow write: if false;
+    }
+
+    // FARMERS COLLECTION: Profile data for users with the 'farmer' role.
+    match /farmers/{farmerId} {
+      // Allow a farmer to read their own profile document.
+      allow read: if request.auth != null 
+                  && request.auth.uid == farmerId
+                  && get(/databases/$(database)/documents/users/$(farmerId)).data.role == 'farmer';
+                  
+      // Allow a farmer to update their own profile, BUT prevent them from changing their trustScore.
+      allow update: if request.auth != null 
+                    && request.auth.uid == farmerId
+                    && get(/databases/$(database)/documents/users/$(farmerId)).data.role == 'farmer'
+                    && request.resource.data.trustScore == resource.data.trustScore;
+                          
+      // DENY direct client creation or deletion. Profiles must be created by the Cloud Function.
+      allow create, delete: if false;
+    }
+
+    // CONSUMERS COLLECTION: Profile data for users with the 'consumer' role.
+    match /consumers/{consumerId} {
+      // Allow a consumer to read and write to their own profile.
+      allow read, update: if request.auth != null
+                          && request.auth.uid == consumerId
+                          && get(/databases/$(database)/documents/users/$(consumerId)).data.role == 'consumer';
+
+      // DENY direct client creation or deletion. Profiles must be created by the Cloud Function.
+      allow create, delete: if false;
+    }
+
+    // CROPS COLLECTION: Manage crop listings
+    match /crops/{cropId} {
+      // READ: Any authenticated user can read crop data.
+      allow read: if request.auth != null;
+      
+      // CREATE: Only authenticated farmers can create crops, and they must be the owner.
+      allow create: if request.auth != null
+                    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'farmer'
+                    && request.resource.data.farmerId == request.auth.uid;
+      
+      // UPDATE: Only the farmer who owns the crop can update it.
+      // farmerId and createdAt fields cannot be changed.
+      allow update: if request.auth != null
+                    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'farmer'
+                    && resource.data.farmerId == request.auth.uid
+                    && request.resource.data.farmerId == resource.data.farmerId
+                    && request.resource.data.createdAt == resource.data.createdAt;
+      
+      // DELETE: No client can delete crops.
+      allow delete: if false;
+    }
+  }
+}

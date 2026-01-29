@@ -1,0 +1,9 @@
+{
+  "name": "Krishi Sakhi",
+  "description": "A national-scale, AI-powered AgriTech platform for Indian farmers.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
